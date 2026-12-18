@@ -25,7 +25,7 @@ COPY dashboard/ ./dashboard/
 COPY scripts/ ./scripts/
 
 # Run as a non-root user for production container security (AWS ECS / GCP Cloud Run)
-RUN useradd -m -u 10001 appuser && chown -R appuser:appuser /app
+RUN useradd -m -u 10001 appuser && mkdir -p /data && chown -R appuser:appuser /app /data
 USER appuser
 
 EXPOSE 8000 8501
