@@ -1,0 +1,68 @@
+# ==============================================================================
+# Docker Compose — Full Local / Self-Hosted Stack
+# ==============================================================================
+# Start Gateway + Dashboard (uses keys in `.env` + optional local Ollama):
+#   docker compose up --build
+#
+# Start with bundled Ollama container included (zero cloud API keys required!):
+#   docker compose --profile local-ollama up --build
+# ==============================================================================
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentic-llm-gateway
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_PATH=/data/gateway_logs.db
+      - OLLAMA_API_BASE=${OLLAMA_API_BASE:-http://ollama:11434}
+    volumes:
+      - gateway_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentic-llm-dashboard
+    command:
+      [
+        "streamlit",
+        "run",
+        "dashboard/app.py",
+        "--server.port=8501",
+        "--server.address=0.0.0.0",
+        "--server.headless=true",
+      ]
+    ports:
+      - "8501:8501"
+    environment:
+      - GATEWAY_URL=http://gateway:8000
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: agentic-llm-ollama
+    profiles: ["local-ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  gateway_data:
+  ollama_models:

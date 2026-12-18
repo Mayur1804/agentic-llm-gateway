@@ -1,0 +1,29 @@
+# ==============================================================================
+# Agentic LLM Gateway — Pinned Latest Python Dependencies (Python 3.12+)
+# ==============================================================================
+
+# Core Gateway API & LiteLLM Engine
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+litellm==1.114.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+PyYAML==6.0.5
+httpx==0.29.0
+tiktoken==0.14.0
+openai==3.73.0
+
+# Agentic AI Demo (LangChain + LangGraph)
+langchain-core==1.9.5
+langchain-openai==1.8.11
+langgraph==1.3.5
+
+# Interactive Playground & Observability Dashboard
+streamlit==1.68.0
+plotly==7.2.0
+pandas==3.1.2
+
+# Automated Testing
+pytest==9.2.0
+pytest-asyncio==1.5.0

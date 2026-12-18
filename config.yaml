@@ -1,0 +1,119 @@
+# ==============================================================================
+# Agentic LLM Gateway Configuration
+# ==============================================================================
+# This file controls routing tiers, provider deployments, automatic fallback
+# chains, caching, guardrails, and per-agent budget protection.
+#
+# Providers are activated dynamically based on environment variables in `.env`:
+#   - OLLAMA_API_BASE  -> enables local Ollama models ($0 cost)
+#   - GROQ_API_KEY     -> enables GroqCloud models (ultra-fast, ultra-cheap)
+#   - OPENAI_API_KEY   -> enables OpenAI models
+#   - GEMINI_API_KEY   -> enables Google Gemini models (just add key to .env!)
+# ==============================================================================
+
+gateway:
+  host: "0.0.0.0"
+  port: 8000
+  log_level: "DEBUG"              # DEBUG shows full routing/guardrail/fallback traces
+  default_tier: "auto"            # "auto" invokes the Smart Router
+  request_timeout_seconds: 90
+  num_retries: 1
+
+routing:
+  # LiteLLM Router load-balancing strategy across multiple deployments in a tier:
+  # Options: "simple-shuffle", "least-busy", "latency-based-routing", "usage-based-routing"
+  strategy: "simple-shuffle"
+
+  # Fallback chains: if every deployment in a tier fails (429, 5xx, timeout),
+  # LiteLLM automatically falls back to the next tier in the list.
+  fallbacks:
+    - fast-tier: ["smart-tier", "local-tier"]
+    - smart-tier: ["fast-tier", "local-tier"]
+    - groq-tier: ["openai-tier", "local-tier"]
+    - openai-tier: ["groq-tier", "local-tier"]
+    - local-tier: ["fast-tier", "smart-tier"]
+
+smart_router:
+  # Prompts scoring >= complexity_threshold are sent to `smart-tier`;
+  # simpler prompts go to `fast-tier` to minimize cost & latency.
+  complexity_threshold: 3
+  long_prompt_chars: 400
+  complex_keywords:
+    - "architect"
+    - "architecture"
+    - "debug"
+    - "refactor"
+    - "optimize"
+    - "compare"
+    - "trade-off"
+    - "tradeoff"
+    - "step by step"
+    - "step-by-step"
+    - "algorithm"
+    - "explain in detail"
+    - "design a"
+    - "write code"
+    - "python"
+    - "sql"
+    - "kubernetes"
+    - "microservice"
+    - "prove"
+    - "analyze"
+
+cache:
+  enabled: true
+  ttl_seconds: 300                # Cache identical prompts for 5 minutes
+  max_entries: 500
+  max_temperature_to_cache: 0.7   # Skip caching high-randomness creative prompts
+
+guardrails:
+  enabled: true
+  redact_pii: true                # Masks emails, phones, SSNs, credit cards, API keys
+  block_prompt_injection: true    # Blocks jailbreak / system-prompt override attempts
+
+budgets:
+  enabled: true
+  default_agent_budget_usd: 0.10  # Max spend per agent_id before returning HTTP 429
+
+# ==============================================================================
+# Provider Model Catalog
+# ==============================================================================
+# Note: Only providers whose credentials are configured in `.env` are loaded
+# into the LiteLLM Router at startup. Local Ollama is always available when
+# OLLAMA_API_BASE is set.
+# ==============================================================================
+providers:
+  ollama:
+    enabled: true
+    local_model: "ollama_chat/qwen2.5:3b"
+    tiers: ["local-tier"]
+
+  groq:
+    enabled: true
+    # Cheapest/fastest active Groq models verified against Groq /v1/models
+    fast_model: "groq/openai/gpt-oss-20b"
+    smart_model: "groq/openai/gpt-oss-120b"
+
+  openai:
+    enabled: true
+    # Cheapest active OpenAI models verified against OpenAI /v1/models
+    fast_model: "openai/gpt-6-luna"
+    smart_model: "openai/gpt-4o-mini"
+
+  gemini:
+    enabled: true
+    # Automatically activated as soon as GEMINI_API_KEY is added to `.env`
+    fast_model: "gemini/gemini-2.5-flash"
+    smart_model: "gemini/gemini-2.5-pro"
+
+# Fallback per-1M-token USD pricing table used if LiteLLM's built-in pricing map
+# does not yet include a newly released model (local Ollama models are always $0).
+fallback_pricing_per_1m:
+  "ollama": { input: 0.0, output: 0.0 }
+  "openai/gpt-oss-20b": { input: 0.17, output: 0.36 }
+  "openai/gpt-oss-120b": { input: 0.33, output: 0.71 }
+  "gpt-6-luna": { input: 0.10, output: 0.50 }
+  "gpt-5.4-nano": { input: 0.05, output: 0.40 }
+  "gpt-4o-mini": { input: 0.15, output: 0.60 }
+  "gemini-2.5-flash": { input: 0.15, output: 0.60 }
+  "gemini-2.5-pro": { input: 1.25, output: 10.00 }
